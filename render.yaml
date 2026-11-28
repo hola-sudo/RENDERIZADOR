@@ -52,8 +52,10 @@ services:
     envVars:
       - key: NODE_VERSION
         value: "22"
+      # Lista separada por comas, SIN espacios (index.ts hace split(',') sin trim).
+      # Incluye la URL temporal .onrender.com para poder probar antes del DNS.
       - key: FRONTEND_ORIGIN
-        value: https://test.phormarender.com
+        value: https://test.phormarender.com,https://phormarender-test.onrender.com
       # Credenciales del Supabase de PRUEBA.
       - key: SUPABASE_URL
         sync: false
@@ -63,4 +65,6 @@ services:
       - key: GEMINI_API_KEY
         sync: false
       - key: REPLICATE_API_TOKEN
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
         sync: false

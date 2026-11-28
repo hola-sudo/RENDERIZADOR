@@ -1,5 +1,37 @@
 import { supabase, API_BASE_URL } from './supabaseClient';
-import { LightingType, type CameraMovement, type RenderModel, type RenderSize, type VideoRenderItem } from '../types';
+import {
+  LightingType,
+  type Account,
+  type CameraMovement,
+  type RenderModel,
+  type RenderSize,
+  type VideoRenderItem,
+} from '../types';
+
+/**
+ * Error del backend con su código. Importa distinguirlos: un 402
+ * (INSUFFICIENT_CREDITS) manda al usuario a comprar créditos, mientras que un
+ * 409 (JOB_EXPIRED / JOB_CLOSED) solo significa que su ventana de retries ya
+ * cerró y el siguiente render se cobra aparte.
+ */
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    public readonly code?: string,
+    public readonly status?: number,
+  ) {
+    super(message);
+    this.name = 'ApiError';
+  }
+}
+
+export const isOutOfCredits = (err: unknown): boolean =>
+  err instanceof ApiError && err.code === 'INSUFFICIENT_CREDITS';
+
+/** El job de retries ya no sirve: el siguiente intento abre (y cobra) uno nuevo. */
+export const isStaleJob = (err: unknown): boolean =>
+  err instanceof ApiError &&
+  (err.code === 'JOB_EXPIRED' || err.code === 'JOB_CLOSED' || err.code === 'JOB_NOT_FOUND');
 
 // Convierte un File a base64 SIN el prefijo "data:...;base64," (lo que espera el backend).
 const fileToBase64 = (file: File): Promise<{ data: string; mimeType: string }> =>
@@ -31,7 +63,7 @@ const authedPost = async (path: string, body: unknown) => {
     body: JSON.stringify(body),
   });
   const json = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(json.error ?? `Error ${res.status}`);
+  if (!res.ok) throw new ApiError(json.error ?? `Error ${res.status}`, json.code, res.status);
   return json;
 };
 
@@ -39,9 +71,14 @@ const authedPost = async (path: string, body: unknown) => {
 const authedGet = async (path: string) => {
   const res = await fetch(`${API_BASE_URL}${path}`, { headers: await authHeader() });
   const json = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(json.error ?? `Error ${res.status}`);
+  if (!res.ok) throw new ApiError(json.error ?? `Error ${res.status}`, json.code, res.status);
   return json;
 };
+
+// ── Cuenta y créditos ───────────────────────────────────────────────────────
+
+/** Plan, saldo y tarifario del usuario. */
+export const getAccount = async (): Promise<Account> => authedGet('/api/me');
 
 /** Analiza la escena de SketchUp vía backend y devuelve la descripción. */
 export const detectSceneElements = async (
@@ -54,7 +91,26 @@ export const detectSceneElements = async (
   return json.description ?? 'No description available.';
 };
 
-/** Genera el render fotorrealista vía backend (Gemini). */
+export interface RenderOutcome {
+  url: string | null;
+  error: string | null;
+  /** Código del backend cuando el error no es del modelo (saldo, job vencido). */
+  code?: string;
+  /** Job que pagó este render; mándalo de vuelta para que el retry no cobre. */
+  jobId?: string;
+  attempt?: number;
+  attemptsLeft?: number;
+  extraCharged?: number;
+  creditsAvailable?: number;
+}
+
+/**
+ * Genera el render fotorrealista vía backend (Gemini).
+ *
+ * `jobId` es lo que separa un render nuevo de un retry: con jobId, el intento
+ * entra en los que el cobro original ya incluye; sin él, se abre y se cobra un
+ * render nuevo.
+ */
 export const generateSingleRender = async (
   sketchupImage: File,
   sceneDescription: string,
@@ -67,7 +123,8 @@ export const generateSingleRender = async (
   renderModel: RenderModel,
   renderSize: RenderSize,
   onProgress: (message: string) => void,
-): Promise<{ url: string | null; error: string | null }> => {
+  opts: { jobId?: string | null; idempotencyKey?: string } = {},
+): Promise<RenderOutcome> => {
   try {
     onProgress('Preparando imágenes...');
     const [sketchup, references] = await Promise.all([
@@ -85,11 +142,25 @@ export const generateSingleRender = async (
       contrastEnhancement,
       renderModel,
       renderSize,
+      jobId: opts.jobId ?? undefined,
+      idempotencyKey: opts.idempotencyKey,
     });
 
-    return { url: json.url ?? null, error: null };
+    return {
+      url: json.url ?? null,
+      error: null,
+      jobId: json.jobId,
+      attempt: json.attempt,
+      attemptsLeft: json.attemptsLeft,
+      extraCharged: json.extraCharged,
+      creditsAvailable: json.creditsAvailable,
+    };
   } catch (err: any) {
-    return { url: null, error: err.message ?? 'Error desconocido' };
+    return {
+      url: null,
+      error: err.message ?? 'Error desconocido',
+      code: err instanceof ApiError ? err.code : undefined,
+    };
   }
 };
 
@@ -100,6 +171,8 @@ export interface RenderItem {
   lighting_type: string | null;
   color_temperature: string | null;
   contrast_enhancement: string | null;
+  render_size: string | null;
+  render_model: string | null;
   created_at: string;
 }
 
@@ -117,23 +190,41 @@ export const startVideoTransition = async (
   endFrame: File,
   cameraMovement: CameraMovement,
   sceneDescription: string,
-): Promise<{ operationName: string }> => {
+  idempotencyKey?: string,
+): Promise<{ operationName: string; jobId: string; creditsCharged: number; creditsAvailable: number }> => {
   const [start, end] = await Promise.all([fileToBase64(startFrame), fileToBase64(endFrame)]);
   const json = await authedPost('/api/video/start', {
     startFrame: start,
     endFrame: end,
     cameraMovement,
     sceneDescription,
+    idempotencyKey,
   });
-  return { operationName: json.operationName };
+  return {
+    operationName: json.operationName,
+    jobId: json.jobId,
+    creditsCharged: json.creditsCharged,
+    creditsAvailable: json.creditsAvailable,
+  };
 };
 
 const checkVideoStatusOnce = async (
   operationName: string,
   cameraMovement: CameraMovement,
   sceneDescription: string,
-): Promise<{ done: boolean; url?: string | null; videoRenderId?: string; error?: string }> => {
+  jobId?: string,
+): Promise<{
+  done: boolean;
+  url?: string | null;
+  videoRenderId?: string;
+  error?: string;
+  refunded?: boolean;
+  creditsAvailable?: number;
+}> => {
   const params = new URLSearchParams({ operation: operationName, cameraMovement, sceneDescription });
+  // El cobro del video se liquida en el status: sin el jobId no habría dónde
+  // reembolsar si el modelo falla.
+  if (jobId) params.set('jobId', jobId);
   return authedGet(`/api/video/status?${params.toString()}`);
 };
 
@@ -143,16 +234,28 @@ export const pollVideoUntilDone = async (
   cameraMovement: CameraMovement,
   sceneDescription: string,
   onProgress?: (message: string) => void,
-): Promise<{ url: string | null; videoRenderId: string | null; error: string | null }> => {
+  jobId?: string,
+): Promise<{
+  url: string | null;
+  videoRenderId: string | null;
+  error: string | null;
+  refunded?: boolean;
+  creditsAvailable?: number;
+}> => {
   const startedAt = Date.now();
   for (;;) {
     const elapsed = Math.round((Date.now() - startedAt) / 1000);
     onProgress?.(`Generando video... (${elapsed}s, puede tardar hasta 6 minutos)`);
-    const status = await checkVideoStatusOnce(operationName, cameraMovement, sceneDescription);
+    const status = await checkVideoStatusOnce(operationName, cameraMovement, sceneDescription, jobId);
     if (status.done) {
       return status.error
-        ? { url: null, videoRenderId: null, error: status.error }
-        : { url: status.url ?? null, videoRenderId: status.videoRenderId ?? null, error: null };
+        ? { url: null, videoRenderId: null, error: status.error, refunded: status.refunded }
+        : {
+            url: status.url ?? null,
+            videoRenderId: status.videoRenderId ?? null,
+            error: null,
+            creditsAvailable: status.creditsAvailable,
+          };
     }
     await new Promise((resolve) => setTimeout(resolve, 10000));
   }
@@ -170,15 +273,19 @@ export type UpscaleResolution = '1080p' | '4k';
 export const startVideoUpscale = async (
   videoRenderId: string,
   targetResolution: UpscaleResolution = '4k',
-): Promise<{ predictionId: string }> => {
+): Promise<{ predictionId: string; creditsCharged?: number; creditsAvailable?: number }> => {
   const json = await authedPost('/api/video/upscale/start', { videoRenderId, targetResolution });
-  return { predictionId: json.predictionId };
+  return {
+    predictionId: json.predictionId,
+    creditsCharged: json.creditsCharged,
+    creditsAvailable: json.creditsAvailable,
+  };
 };
 
 const checkUpscaleStatusOnce = async (
   predictionId: string,
   videoRenderId: string,
-): Promise<{ done: boolean; url?: string | null; error?: string }> => {
+): Promise<{ done: boolean; url?: string | null; error?: string; creditsAvailable?: number }> => {
   const params = new URLSearchParams({ operation: predictionId, videoRenderId });
   return authedGet(`/api/video/upscale/status?${params.toString()}`);
 };
@@ -188,14 +295,16 @@ export const pollUpscaleUntilDone = async (
   predictionId: string,
   videoRenderId: string,
   onProgress?: (message: string) => void,
-): Promise<{ url: string | null; error: string | null }> => {
+): Promise<{ url: string | null; error: string | null; creditsAvailable?: number }> => {
   const startedAt = Date.now();
   for (;;) {
     const elapsed = Math.round((Date.now() - startedAt) / 1000);
     onProgress?.(`Escalando video... (${elapsed}s)`);
     const status = await checkUpscaleStatusOnce(predictionId, videoRenderId);
     if (status.done) {
-      return status.error ? { url: null, error: status.error } : { url: status.url ?? null, error: null };
+      return status.error
+        ? { url: null, error: status.error }
+        : { url: status.url ?? null, error: null, creditsAvailable: status.creditsAvailable };
     }
     await new Promise((resolve) => setTimeout(resolve, 15000));
   }
@@ -206,13 +315,18 @@ export const upscaleVideoToEnd = async (
   videoRenderId: string,
   onProgress?: (message: string) => void,
   targetResolution: UpscaleResolution = '4k',
-): Promise<{ url: string | null; error: string | null }> => {
+): Promise<{ url: string | null; error: string | null; code?: string; creditsAvailable?: number }> => {
   try {
     onProgress?.('Enviando el video al upscaler...');
-    const { predictionId } = await startVideoUpscale(videoRenderId, targetResolution);
-    return pollUpscaleUntilDone(predictionId, videoRenderId, onProgress);
+    const started = await startVideoUpscale(videoRenderId, targetResolution);
+    const result = await pollUpscaleUntilDone(started.predictionId, videoRenderId, onProgress);
+    return { ...result, creditsAvailable: result.creditsAvailable ?? started.creditsAvailable };
   } catch (err: any) {
-    return { url: null, error: err.message ?? 'Error desconocido al escalar.' };
+    return {
+      url: null,
+      error: err.message ?? 'Error desconocido al escalar.',
+      code: err instanceof ApiError ? err.code : undefined,
+    };
   }
 };
 

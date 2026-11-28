@@ -9,6 +9,7 @@ import VideoTransition from './pages/VideoTransition';
 import OtherTool from './pages/OtherTool';
 import History from './pages/History';
 import Login from './pages/Login';
+import AuthCallback from './pages/AuthCallback';
 
 const FullScreenLoader: React.FC = () => (
   <div className="flex min-h-screen items-center justify-center bg-bone text-sm text-ink-mute">
@@ -42,6 +43,11 @@ const App: React.FC = () => {
           {/* Públicas */}
           <Route path="/" element={<Home />} />
           <Route path="/login" element={<Login />} />
+          {/* Aterrizaje de Google y de los correos de Supabase (confirmación y
+              recuperación). La ruta tiene que estar en los Redirect URLs del
+              proyecto de Supabase, y el hosting debe servir index.html aquí
+              (ya lo hacen el rewrite de render.yaml y el de vercel.json). */}
+          <Route path="/auth/callback" element={<AuthCallback />} />
 
           {/* Privadas: comparten navbar y layout de la app */}
           <Route element={<RequireAuth />}>

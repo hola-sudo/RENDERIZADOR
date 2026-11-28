@@ -1,12 +1,21 @@
-import React, { useState, useCallback, useRef } from 'react';
+import React, { useState, useCallback, useRef, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import { detectSceneElements, generateSingleRender } from '../services/apiService';
 import LoadingSpinner from '../components/LoadingSpinner';
+import { useAuth } from '../AuthContext';
 import {
-  alertError, btnGhost, btnPrimary, btnSecondary, btnSoft, emptyBox, heading,
-  label as labelClass, note, select as selectClass, subheading, summaryBox,
-  textarea as textareaClass, toggleGroup, toggleOption,
+  alertCredits, alertError, alertInfo, btnGhost, btnPrimary, btnSecondary, btnSoft,
+  emptyBox, heading, label as labelClass, metaText, note, select as selectClass,
+  subheading, summaryBox, textarea as textareaClass, toggleGroup, toggleOption,
 } from '../components/ui';
-import { LightingType, LightingConfig, RenderModel, RenderSize, RENDER_SIZE_OPTIONS } from '../types';
+import {
+  LightingType, LightingConfig, RenderModel, RenderSize, RENDER_SIZE_OPTIONS,
+  imageCreditAction,
+} from '../types';
+
+// Códigos con los que el backend dice "ese job ya no sirve": la ventana de
+// retries cerró y el siguiente render se cobra aparte.
+const STALE_JOB_CODES = ['JOB_EXPIRED', 'JOB_CLOSED', 'JOB_NOT_FOUND'];
 
 const STEPS = [
   { id: 1, label: 'Escena' },
@@ -64,6 +73,24 @@ const EventRender: React.FC = () => {
   const [currentGenerationProgress, setCurrentGenerationProgress] = useState('');
   const [error, setError] = useState<string | null>(null);
 
+  // ── Créditos ──────────────────────────────────────────────────────────────
+  // jobId es el render que ya se pagó: mandarlo de vuelta al regenerar es lo
+  // que hace que los retries incluidos no se cobren otra vez.
+  const { account, setCredits, priceOf } = useAuth();
+  const [jobId, setJobId] = useState<string | null>(null);
+  const [attemptsLeft, setAttemptsLeft] = useState<number | null>(null);
+  const [creditNotice, setCreditNotice] = useState<string | null>(null);
+
+  const price = priceOf(imageCreditAction(renderModel, renderSize));
+  const canAfford = !price || !account || account.credits_available >= price.credits;
+
+  // Cambiar resolución o modelo cambia el precio, así que el job abierto ya no
+  // corresponde: el siguiente render se cobra con la tarifa nueva.
+  useEffect(() => {
+    setJobId(null);
+    setAttemptsLeft(null);
+  }, [renderSize, renderModel]);
+
   const sketchupFileInputRef = useRef<HTMLInputElement>(null);
   const referenceFileInputRef = useRef<HTMLInputElement>(null);
   const lightingConfigFileInputRef = useRef<HTMLInputElement>(null);
@@ -99,6 +126,7 @@ const EventRender: React.FC = () => {
       setSketchupScenePreview(URL.createObjectURL(resized));
       setSceneDescription(''); setReferenceImages([]); setReferenceImagePreviews([]);
       setGeneratedRender(null); setShowRender(false); setError(null);
+      setJobId(null); setAttemptsLeft(null); setCreditNotice(null);
     } catch (err: any) {
       setError(`Error al optimizar: ${err.message}`);
     } finally { setIsLoading(false); setCurrentGenerationProgress(''); }
@@ -168,24 +196,58 @@ const EventRender: React.FC = () => {
   }, [lightingType, advancedLightingInstructions, colorTemperature, exposureCompensation, contrastEnhancement]);
 
   // ── Generate ──────────────────────────────────────────────────────────────
-  const handleGenerateRender = useCallback(async () => {
+  // retry=true reusa el job del render actual: el intento entra en los que su
+  // cobro ya incluye. retry=false abre un render nuevo y lo cobra.
+  const handleGenerateRender = useCallback(async (retry = false) => {
     if (!uploadedSketchupScene || !sceneDescription.trim()) return;
-    setIsLoading(true); setGeneratedRender(null); setError(null);
+    const retryJobId = retry ? jobId : null;
+
+    setIsLoading(true); setError(null); setCreditNotice(null);
+    if (!retry) setGeneratedRender(null);
     setCurrentGenerationProgress('Iniciando generación...');
     try {
       const result = await generateSingleRender(
         uploadedSketchupScene, sceneDescription, referenceImages, lightingType,
         advancedLightingInstructions, colorTemperature, exposureCompensation, contrastEnhancement,
-        renderModel, renderSize, setCurrentGenerationProgress
+        renderModel, renderSize, setCurrentGenerationProgress,
+        { jobId: retryJobId, idempotencyKey: crypto.randomUUID() },
       );
-      setGeneratedRender(result);
+
+      // Sin saldo: no es un error del render, es que hay que comprar créditos.
+      if (result.code === 'INSUFFICIENT_CREDITS') {
+        setCreditNotice(result.error);
+        setCurrentGenerationProgress('');
+        return;
+      }
+      // El job ya no sirve para reintentar; se deja limpio para que el próximo
+      // "Generar render" abra uno nuevo.
+      if (result.code && STALE_JOB_CODES.includes(result.code)) {
+        setJobId(null); setAttemptsLeft(null);
+        setCreditNotice(result.error);
+        setCurrentGenerationProgress('');
+        return;
+      }
+
+      if (result.error) {
+        // Falló el modelo. Si era un render nuevo, el backend ya reembolsó y
+        // cerró el job, así que no se puede reintentar sobre él.
+        if (!retry) { setJobId(null); setAttemptsLeft(null); }
+        setGeneratedRender({ url: null, error: result.error });
+        setCurrentGenerationProgress(`Error: ${result.error}`);
+        return;
+      }
+
+      setGeneratedRender({ url: result.url, error: null });
+      if (result.jobId) setJobId(result.jobId);
+      if (typeof result.attemptsLeft === 'number') setAttemptsLeft(result.attemptsLeft);
+      if (typeof result.creditsAvailable === 'number') setCredits(result.creditsAvailable);
       if (result.url) setShowRender(true);
-      setCurrentGenerationProgress(result.error ? `Error: ${result.error}` : 'Render completado.');
+      setCurrentGenerationProgress('Render completado.');
     } catch (err: any) {
       setError(`Error al generar: ${err.message}`);
       setCurrentGenerationProgress('');
     } finally { setIsLoading(false); }
-  }, [uploadedSketchupScene, sceneDescription, referenceImages, lightingType, advancedLightingInstructions, colorTemperature, exposureCompensation, contrastEnhancement, renderModel, renderSize]);
+  }, [uploadedSketchupScene, sceneDescription, referenceImages, lightingType, advancedLightingInstructions, colorTemperature, exposureCompensation, contrastEnhancement, renderModel, renderSize, jobId, setCredits]);
 
   const handleDownloadImage = useCallback(() => {
     if (!generatedRender?.url) return;
@@ -201,6 +263,7 @@ const EventRender: React.FC = () => {
     setReferenceImages([]); setReferenceImagePreviews([]);
     setGeneratedRender(null); setShowRender(false);
     setError(null); setCurrentGenerationProgress(''); setCurrentStep(1);
+    setJobId(null); setAttemptsLeft(null); setCreditNotice(null);
   }, []);
 
   // ── Step content ──────────────────────────────────────────────────────────
@@ -354,16 +417,45 @@ const EventRender: React.FC = () => {
                 <p className={`mt-2 ${note}`}>4K duplica aproximadamente el costo por imagen y puede tardar más en generarse.</p>
               )}
             </div>
+
+            {/* Lo que cuesta, antes de generar: el usuario no debería
+                enterarse del precio cuando se lo rechazamos. */}
+            {price && (
+              <div className={alertInfo}>
+                <p>
+                  Este render cuesta <strong className="text-ink">{price.credits} créditos</strong> e incluye{' '}
+                  <strong className="text-ink">{Math.max(price.included_attempts - 1, 0)} retries</strong> sin costo.
+                </p>
+                {account && (
+                  <p className="mt-1 text-ink-mute">
+                    Te quedan {account.credits_available.toLocaleString('es-MX')} créditos.
+                  </p>
+                )}
+              </div>
+            )}
             <dl className={`${summaryBox} space-y-3 text-[14px]`}>
               <div className="flex justify-between gap-4"><dt className="text-ink-mute">Escena</dt><dd className="max-w-[60%] truncate text-right text-ink">{uploadedSketchupScene?.name ?? '—'}</dd></div>
               <div className="flex justify-between gap-4"><dt className="text-ink-mute">Iluminación</dt><dd className="capitalize text-ink">{lightingType} · {colorTemperature}</dd></div>
               <div className="flex justify-between gap-4"><dt className="text-ink-mute">Resolución</dt><dd className="text-ink">{renderSize}</dd></div>
               <div className="flex justify-between gap-4"><dt className="text-ink-mute">Referencias</dt><dd className="text-ink">{referenceImages.length > 0 ? `${referenceImages.length} imagen${referenceImages.length > 1 ? 'es' : ''}` : 'Ninguna'}</dd></div>
             </dl>
-            <button onClick={handleGenerateRender} disabled={isLoading || !uploadedSketchupScene || !sceneDescription.trim()}
+            <button onClick={() => handleGenerateRender(false)}
+              disabled={isLoading || !uploadedSketchupScene || !sceneDescription.trim() || !canAfford}
               className={`${btnPrimary} w-full py-4`}>
               {isLoading ? 'Generando render...' : 'Generar render'}
             </button>
+            {!canAfford && !creditNotice && (
+              <p className={alertCredits}>
+                No te alcanzan los créditos para un render en {renderSize}.{' '}
+                <Link to="/#seccion-precios" className="font-semibold underline">Ver planes</Link>
+              </p>
+            )}
+            {creditNotice && (
+              <p className={alertCredits}>
+                {creditNotice}{' '}
+                <Link to="/#seccion-precios" className="font-semibold underline">Ver planes</Link>
+              </p>
+            )}
             {isLoading && currentGenerationProgress && (
               <div className="flex items-center gap-2 text-[14px] text-ink-soft"><LoadingSpinner /><span>{currentGenerationProgress}</span></div>
             )}
@@ -373,6 +465,26 @@ const EventRender: React.FC = () => {
             {generatedRender?.url && (
               <div className="space-y-3 border-t border-line pt-5">
                 <p className={note}>*Las imágenes generadas por IA pueden contener imperfecciones.</p>
+
+                {/* Regenerar sobre el mismo job: mientras queden retries
+                    incluidos no cuesta nada, y después cuesta la fracción que
+                    diga el tarifario. */}
+                {jobId && (
+                  <div className="space-y-2">
+                    <button onClick={() => handleGenerateRender(true)} disabled={isLoading}
+                      className={`${btnSecondary} w-full py-3`}>
+                      {attemptsLeft && attemptsLeft > 0
+                        ? 'Regenerar sin costo'
+                        : `Regenerar (+${price?.extra_attempt_credits ?? 0} créditos)`}
+                    </button>
+                    <p className={metaText}>
+                      {attemptsLeft && attemptsLeft > 0
+                        ? `Te quedan ${attemptsLeft} ${attemptsLeft === 1 ? 'retry' : 'retries'} incluidos en este render`
+                        : 'Ya usaste los retries incluidos de este render'}
+                    </p>
+                  </div>
+                )}
+
                 <div className="flex gap-2">
                   <button onClick={handleDownloadImage} className={`${btnSoft} flex-1 px-4 py-3`}>Descargar</button>
                   <button onClick={handleSaveLightingConfig} className={`${btnSoft} flex-1 px-4 py-3`}>Guardar iluminación</button>

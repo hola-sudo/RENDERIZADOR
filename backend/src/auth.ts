@@ -28,6 +28,29 @@ export function createUserClient(accessToken: string): SupabaseClient {
 }
 
 /**
+ * Cliente con service role: IGNORA las políticas RLS y puede escribir en
+ * cualquier fila de cualquier usuario. Solo para lo que no tiene sesión de
+ * usuario detrás: el webhook de pagos y los ajustes de administración.
+ * Nunca se usa para atender un request del front con el token del usuario —
+ * ahí RLS es justamente la red de seguridad que no queremos perder.
+ */
+export function createServiceClient(): SupabaseClient {
+  // Supabase renombró estas llaves: la nueva se llama "secret" (sb_secret_...)
+  // y la vieja "service_role" (un JWT). Se aceptan los dos nombres para que
+  // funcione con cualquiera de los dos esquemas.
+  const secretKey = process.env.SUPABASE_SERVICE_ROLE_KEY ?? process.env.SUPABASE_SECRET_KEY;
+  if (!secretKey) {
+    throw new Error(
+      'Falta SUPABASE_SERVICE_ROLE_KEY en el servidor (Project Settings > API Keys > secret). ' +
+        'Sin ella no se pueden activar planes ni ajustar créditos.',
+    );
+  }
+  return createClient(supabaseUrl!, secretKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+}
+
+/**
  * Middleware: exige un token de sesión de Supabase válido en el header
  * `Authorization: Bearer <access_token>`. Si es válido, adjunta userId y token.
  */

@@ -15,6 +15,7 @@ export interface VideoRenderMeta {
   startDescription: string;
   cameraMovement: string;
   durationSeconds: number;
+  jobId?: string; // job de créditos que pagó esta generación
 }
 
 export interface VideoRenderRecord {
@@ -29,6 +30,8 @@ export interface VideoRenderRecord {
   upscale_status: UpscaleStatus | null;
   upscale_error: string | null;
   upscale_operation: string | null;
+  job_id: string | null;
+  upscale_job_id: string | null;
   created_at: string;
 }
 
@@ -83,6 +86,7 @@ export async function saveVideoRender(
       camera_movement: meta.cameraMovement,
       duration_seconds: meta.durationSeconds,
       resolution: '1080p',
+      job_id: meta.jobId ?? null,
     })
     .select()
     .single();
@@ -132,6 +136,7 @@ export async function markUpscaleStarted(
   id: string,
   predictionId: string,
   targetResolution: string,
+  jobId?: string,
 ): Promise<void> {
   const { error } = await client
     .from('video_renders')
@@ -140,6 +145,7 @@ export async function markUpscaleStarted(
       upscale_operation: predictionId,
       upscale_resolution: targetResolution,
       upscale_error: null,
+      upscale_job_id: jobId ?? null,
     })
     .eq('id', id);
   if (error) throw error;

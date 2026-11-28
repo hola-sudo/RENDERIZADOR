@@ -188,64 +188,88 @@ export const showcase = {
 // PRECIOS — ajusta montos, créditos y features a tu modelo real.
 // ---------------------------------------------------------------------------
 
-export const pricing = {
+export interface PricingPlan {
+  id: string;
+  name: string;
+  summary: string;
+  monthly: number;
+  annual: number;
+  featured: boolean;
+  cta: string;
+  /** Si está presente, el CTA es un enlace (p. ej. mailto de ventas). */
+  href?: string;
+  features: string[];
+}
+
+export const pricing: {
+  eyebrow: string;
+  titleTop: string;
+  titleBottom: string;
+  description: string;
+  currency: string;
+  annualDiscountLabel: string;
+  note: string;
+  plans: PricingPlan[];
+} = {
   eyebrow: 'Precios',
   titleTop: 'Planes para estudios',
   titleBottom: 'de cualquier tamaño',
   description:
-    'Todos los planes incluyen las herramientas de la plataforma. Lo que cambia es el volumen de renders y los usuarios de tu equipo.',
+    'Un solo saldo de créditos para todo: renders en 2K, en 4K y recorridos virtuales. ' +
+    'Gastas donde lo necesitas, sin cupos separados que se desperdician.',
   currency: 'MXN',
   annualDiscountLabel: 'Ahorra 20%',
-  note: 'Precios en pesos mexicanos, IVA incluido. Puedes cambiar o cancelar tu plan cuando quieras.',
+  note:
+    'Precios en pesos mexicanos, IVA incluido. Los créditos del mes se renuevan en cada corte. ' +
+    'Puedes cambiar o cancelar tu plan cuando quieras.',
+  // OJO: estos montos tienen que coincidir con la tabla `plans` de Supabase
+  // (supabase-setup-billing.sql), que es la que de verdad cobra. A futuro esta
+  // sección debería leerse de ahí en vez de duplicarse aquí.
   plans: [
     {
-      id: 'starter',
-      name: 'Starter',
-      summary: 'Para freelancers que presentan uno o dos proyectos por semana.',
-      monthly: 499,
-      annual: 399,
+      id: 'paquete_1',
+      name: 'Paquete 1',
+      summary: 'Para probar la plataforma en un proyecto real.',
+      monthly: 300,
+      annual: 240,
       featured: false,
       cta: 'Empezar',
       features: [
-        '50 renders en 2K al mes',
-        '5 recorridos virtuales',
+        '150 créditos al mes',
+        '15 renders en 2K o 7 en 4K',
+        '3 retries sin costo por render',
         '1 usuario',
-        'Historial de 7 días',
-        'Soporte por correo',
       ],
     },
     {
-      id: 'studio',
-      name: 'Studio',
-      summary: 'El plan de la mayoría: volumen alto y entrega en 4K.',
-      monthly: 1299,
-      annual: 1039,
+      id: 'paquete_2',
+      name: 'Paquete 2',
+      summary: 'El plan de la mayoría: renders y recorridos en el mismo saldo.',
+      monthly: 800,
+      annual: 640,
       featured: true,
       cta: 'Empezar',
       features: [
-        '200 renders en 2K o 4K',
-        '20 recorridos virtuales',
-        'Salida en 4K incluida',
-        'Hasta 3 usuarios',
-        'Historial de 7 días',
+        '500 créditos al mes',
+        '50 renders en 2K o 5 recorridos (o mezcla)',
+        '3 retries sin costo por render',
+        'Upscale de recorridos a 4K',
         'Soporte prioritario',
       ],
     },
     {
-      id: 'pro',
-      name: 'Estudio Pro',
-      summary: 'Para equipos que producen proyectos en paralelo todo el mes.',
-      monthly: 2999,
-      annual: 2399,
+      id: 'paquete_3',
+      name: 'Paquete 3',
+      summary: 'Para equipos que producen proyectos todo el mes.',
+      monthly: 2000,
+      annual: 1600,
       featured: false,
-      cta: 'Hablar con ventas',
-      href: 'mailto:hola@studioai.mx?subject=Plan%20Estudio%20Pro',
+      cta: 'Empezar',
       features: [
-        '600 renders en 2K o 4K',
-        'Recorridos virtuales ilimitados',
-        'Hasta 10 usuarios',
-        'Biblioteca de estilos del estudio',
-        'Onboarding con tu equipo',
+        '1,500 créditos al mes',
+        '150 renders en 2K o 15 recorridos (o mezcla)',
+        '3 retries sin costo por render',
+        'Upscale de recorridos a 4K',
         'Soporte dedicado',
       ],
     },
@@ -270,8 +294,8 @@ export const faq = {
       a: 'Sí. Las imágenes y recorridos que generas son tuyos y los puedes entregar a tus clientes sin restricción.',
     },
     {
-      q: '¿Qué pasa si se me acaban los renders del mes?',
-      a: 'Puedes subir de plan en cualquier momento y el cambio aplica de inmediato con el cobro prorrateado.',
+      q: '¿Qué pasa si se me acaban los créditos del mes?',
+      a: 'Puedes subir de plan en cualquier momento y el cambio aplica de inmediato. Los créditos del mes se renuevan en cada corte.',
     },
     {
       q: '¿Mis proyectos son privados?',
