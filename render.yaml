@@ -1,0 +1,66 @@
+# Blueprint del entorno de PRUEBA (staging) en Render.
+# Crea dos servicios desde la rama develop:
+#   - phormarender-test      -> Static Site (frontend Vite)  en test.phormarender.com
+#   - phormarender-api-test  -> Web Service (backend Express) en phormarender-api-test.onrender.com
+# Los servicios de produccion no se tocan: este blueprint solo gestiona los de abajo.
+
+services:
+  # ---------------------------------------------------------------- frontend
+  - type: web
+    runtime: static
+    name: phormarender-test
+    branch: develop
+    autoDeploy: true
+    buildCommand: npm install && npm run build
+    staticPublishPath: ./dist
+    domains:
+      - test.phormarender.com
+    # SPA: cualquier ruta cae en index.html (equivalente al rewrite de vercel.json)
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    headers:
+      # El entorno de prueba no debe aparecer en buscadores.
+      - path: /*
+        name: X-Robots-Tag
+        value: noindex, nofollow
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      # Vite inyecta estas variables en el bundle durante el build.
+      # Valores del proyecto Supabase de PRUEBA (no el de produccion).
+      - key: VITE_SUPABASE_URL
+        sync: false
+      - key: VITE_SUPABASE_PUBLISHABLE_KEY
+        sync: false
+      - key: VITE_API_BASE_URL
+        value: https://phormarender-api-test.onrender.com
+
+  # ----------------------------------------------------------------- backend
+  - type: web
+    runtime: node
+    name: phormarender-api-test
+    plan: free
+    branch: develop
+    autoDeploy: true
+    rootDir: backend
+    # --include=dev porque "npm start" usa tsx, que es devDependency.
+    buildCommand: npm install --include=dev
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: FRONTEND_ORIGIN
+        value: https://test.phormarender.com
+      # Credenciales del Supabase de PRUEBA.
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_PUBLISHABLE_KEY
+        sync: false
+      # Claves de proveedores de IA (puedes reusar las de produccion o usar otras).
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: REPLICATE_API_TOKEN
+        sync: false
