@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../AuthContext';
 import { brand } from './landing/content';
+import { creditPill } from './ui';
 
 const navLinks = [
   { to: '/app', label: 'Inicio' },
@@ -9,6 +10,27 @@ const navLinks = [
   { to: '/video-transition', label: 'Recorrido virtual' },
   { to: '/history', label: 'Historial' },
 ];
+
+// Saldo de créditos. Va en el navbar a propósito: es el dato que el usuario
+// necesita ver ANTES de armar un render, no cuando se lo rechazamos.
+const Credits: React.FC<{ compact?: boolean }> = ({ compact }) => {
+  const { account } = useAuth();
+  if (!account) return null;
+
+  const low = account.credits_available < 20; // menos de dos renders en 2K
+  return (
+    <Link
+      to="/#seccion-precios"
+      className={`${creditPill} ${compact ? 'w-full justify-between' : ''} ${
+        low ? 'bg-amber-100 hover:bg-amber-200' : ''
+      }`}
+      title={`Plan ${account.plan?.name ?? '—'}`}
+    >
+      <span className="text-ink-mute">Créditos</span>
+      <span>{account.credits_available.toLocaleString('es-MX')}</span>
+    </Link>
+  );
+};
 
 const Navbar: React.FC = () => {
   const { pathname } = useLocation();
@@ -41,12 +63,17 @@ const Navbar: React.FC = () => {
             </Link>
           ))}
           {session && (
-            <button
-              onClick={() => signOut()}
-              className="ml-3 text-sm font-medium text-ink-mute transition duration-200 hover:text-ink"
-            >
-              Cerrar sesión
-            </button>
+            <>
+              <span className="ml-2">
+                <Credits />
+              </span>
+              <button
+                onClick={() => signOut()}
+                className="ml-3 text-sm font-medium text-ink-mute transition duration-200 hover:text-ink"
+              >
+                Cerrar sesión
+              </button>
+            </>
           )}
         </div>
 
@@ -83,6 +110,11 @@ const Navbar: React.FC = () => {
               {label}
             </Link>
           ))}
+          {session && (
+            <div className="px-2 py-3">
+              <Credits compact />
+            </div>
+          )}
           {session && (
             <button
               onClick={() => {

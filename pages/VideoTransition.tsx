@@ -1,13 +1,18 @@
 import React, { useState, useCallback, useRef } from 'react';
-import { detectSceneElements, startVideoTransition, pollVideoUntilDone } from '../services/apiService';
+import { Link } from 'react-router-dom';
+import { detectSceneElements, startVideoTransition, pollVideoUntilDone, isOutOfCredits } from '../services/apiService';
+import { useAuth } from '../AuthContext';
 import { downloadFromUrl } from '../services/download';
 import LoadingSpinner from '../components/LoadingSpinner';
 import {
-  alertError, btnGhost, btnPrimary, btnSecondary, btnSoft, heading,
-  label as labelClass, note, select as selectClass, subheading, summaryBox,
+  alertCredits, alertError, alertInfo, btnGhost, btnPrimary, btnSecondary, btnSoft,
+  heading, label as labelClass, note, select as selectClass, subheading, summaryBox,
   textarea as textareaClass,
 } from '../components/ui';
 import { CAMERA_MOVEMENT_OPTIONS, type CameraMovement } from '../types';
+
+// Clave de precio del video en la tabla credit_prices.
+const VIDEO_ACTION = 'video_1080p';
 
 const STEPS = [
   { id: 1, label: 'Frames' },
@@ -58,6 +63,12 @@ const VideoTransition: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
 
   const [isDownloading, setIsDownloading] = useState(false);
+
+  // ── Créditos ──────────────────────────────────────────────────────────────
+  const { account, setCredits, priceOf } = useAuth();
+  const [creditNotice, setCreditNotice] = useState<string | null>(null);
+  const price = priceOf(VIDEO_ACTION);
+  const canAfford = !price || !account || account.credits_available >= price.credits;
 
   const startFileInputRef = useRef<HTMLInputElement>(null);
   const endFileInputRef = useRef<HTMLInputElement>(null);
@@ -117,23 +128,39 @@ const VideoTransition: React.FC = () => {
   const handleGenerate = useCallback(async () => {
     if (!startFrame || !endFrame) return;
     setIsLoading(true); setVideoUrl(null); setVideoRenderId(null); setError(null);
+    setCreditNotice(null);
     setProgress('Enviando frames al modelo...');
     try {
-      const { operationName } = await startVideoTransition(startFrame, endFrame, cameraMovement, sceneDescription);
-      const result = await pollVideoUntilDone(operationName, cameraMovement, sceneDescription, setProgress);
+      // El video se cobra al arrancar y se liquida al terminar: el jobId viaja
+      // en el polling para que un fallo del modelo se reembolse solo.
+      const started = await startVideoTransition(
+        startFrame, endFrame, cameraMovement, sceneDescription, crypto.randomUUID(),
+      );
+      if (typeof started.creditsAvailable === 'number') setCredits(started.creditsAvailable);
+
+      const result = await pollVideoUntilDone(
+        started.operationName, cameraMovement, sceneDescription, setProgress, started.jobId,
+      );
       if (result.error) {
-        setError(result.error);
+        setError(
+          result.refunded
+            ? `${result.error} Te devolvimos los créditos de este video.`
+            : result.error,
+        );
         setProgress('');
       } else {
         setVideoUrl(result.url);
         setVideoRenderId(result.videoRenderId);
+        if (typeof result.creditsAvailable === 'number') setCredits(result.creditsAvailable);
         setProgress('Video completado.');
       }
     } catch (err: any) {
-      setError(`Error al generar: ${err.message}`);
+      // Sin saldo no es un error de generación: hay que comprar créditos.
+      if (isOutOfCredits(err)) setCreditNotice(err.message);
+      else setError(`Error al generar: ${err.message}`);
       setProgress('');
     } finally { setIsLoading(false); }
-  }, [startFrame, endFrame, cameraMovement, sceneDescription]);
+  }, [startFrame, endFrame, cameraMovement, sceneDescription, setCredits]);
 
   // ── Descarga ──────────────────────────────────────────────────────────────
   // Pasa por downloadFromUrl y no por un <a download>: la URL firmada de
@@ -255,10 +282,31 @@ const VideoTransition: React.FC = () => {
               <div className="flex justify-between gap-4"><dt className="text-ink-mute">Movimiento</dt><dd className="text-right text-ink">{CAMERA_MOVEMENT_OPTIONS.find(o => o.value === cameraMovement)?.label}</dd></div>
               <div className="flex justify-between gap-4"><dt className="text-ink-mute">Resolución</dt><dd className="text-ink">1080p (1920×1080)</dd></div>
             </dl>
-            <button onClick={handleGenerate} disabled={isLoading || !startFrame || !endFrame}
+            {/* El video es lo más caro del catálogo y no trae retries
+                incluidos: el precio tiene que estar a la vista antes del clic. */}
+            {price && (
+              <div className={alertInfo}>
+                <p>
+                  Este recorrido cuesta <strong className="text-ink">{price.credits} créditos</strong>.
+                  Regenerarlo cuesta lo mismo: no incluye retries.
+                </p>
+                {account && (
+                  <p className="mt-1 text-ink-mute">
+                    Te quedan {account.credits_available.toLocaleString('es-MX')} créditos.
+                  </p>
+                )}
+              </div>
+            )}
+            <button onClick={handleGenerate} disabled={isLoading || !startFrame || !endFrame || !canAfford}
               className={`${btnPrimary} w-full py-4`}>
               {isLoading ? 'Generando recorrido...' : 'Generar recorrido'}
             </button>
+            {((!canAfford && !creditNotice) || creditNotice) && (
+              <p className={alertCredits}>
+                {creditNotice ?? 'No te alcanzan los créditos para un recorrido.'}{' '}
+                <Link to="/#seccion-precios" className="font-semibold underline">Ver planes</Link>
+              </p>
+            )}
             {isLoading && progress && (
               <div className="flex items-center gap-2 text-[14px] text-ink-soft"><LoadingSpinner /><span>{progress}</span></div>
             )}

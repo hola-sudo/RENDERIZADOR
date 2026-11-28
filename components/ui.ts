@@ -76,3 +76,18 @@ export const toggleOption = (active: boolean) =>
   `flex-1 rounded-full py-2.5 text-[12px] font-semibold uppercase tracking-[0.1em] transition duration-200 ${
     active ? 'bg-ink text-bone' : 'text-ink-soft hover:text-ink'
   }`;
+
+/** Aviso informativo: saldo, retries restantes, costo de la acción. */
+export const alertInfo =
+  'rounded-3xl border border-line bg-white p-4 text-[14px] text-ink-soft';
+
+/** Aviso de que se acabaron los créditos: pide acción, no solo informa. */
+export const alertCredits =
+  'rounded-3xl border border-amber-200 bg-amber-50 p-4 text-[14px] text-amber-900';
+
+/** Píldora de saldo de créditos (navbar). */
+export const creditPill =
+  'inline-flex items-center gap-2 rounded-full bg-sand px-3.5 py-2 text-[12px] font-semibold tracking-tight text-ink transition duration-200 hover:bg-sand-deep';
+
+/** Contador discreto: "quedan 2 retries". */
+export const metaText = 'text-[12px] font-medium uppercase tracking-[0.1em] text-ink-mute';

@@ -9,6 +9,12 @@ export interface RenderMeta {
   lightingType: string;
   colorTemperature: string;
   contrastEnhancement: string;
+  // Cobro: qué variante se generó y en qué intento del job. Sin esto no se
+  // puede auditar un cargo ni medir cuánto se usa el 4K.
+  renderSize?: string;
+  renderModel?: string;
+  jobId?: string;
+  attemptNumber?: number;
 }
 
 export interface RenderRecord {
@@ -18,6 +24,10 @@ export interface RenderRecord {
   lighting_type: string | null;
   color_temperature: string | null;
   contrast_enhancement: string | null;
+  render_size: string | null;
+  render_model: string | null;
+  job_id: string | null;
+  attempt_number: number | null;
   created_at: string;
 }
 
@@ -52,6 +62,10 @@ export async function saveRender(
       lighting_type: meta.lightingType,
       color_temperature: meta.colorTemperature,
       contrast_enhancement: meta.contrastEnhancement,
+      render_size: meta.renderSize ?? null,
+      render_model: meta.renderModel ?? null,
+      job_id: meta.jobId ?? null,
+      attempt_number: meta.attemptNumber ?? null,
     })
     .select()
     .single();

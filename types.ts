@@ -71,3 +71,44 @@ export interface LightingConfig {
   exposureCompensation: 'standard' | 'brighter' | 'darker' | 'very_bright' | 'very_dark';
   contrastEnhancement: 'natural' | 'enhanced' | 'soft' | 'high_contrast' | 'low_contrast';
 }
+// ── Plan y créditos ─────────────────────────────────────────────────────────
+// Espejo de lo que devuelve GET /api/me. Los precios vienen de la tabla
+// credit_prices, no de constantes aquí: si el equipo cambia lo que cuesta un
+// video, la UI lo refleja sin recompilar.
+
+export interface AccountPlan {
+  id: string;
+  name: string;
+  kind: 'trial' | 'subscription' | 'pack' | string;
+  credits: number;
+  price_mxn_cents: number;
+  price_usd_cents: number;
+}
+
+export interface CreditPrice {
+  action: string;
+  label: string;
+  credits: number;
+  included_attempts: number;   // generaciones que ya paga el precio
+  extra_attempt_credits: number;
+}
+
+export interface Account {
+  email: string | null;
+  full_name: string | null;
+  company: string | null;
+  role: string;
+  plan: AccountPlan | null;
+  plan_status: 'trialing' | 'active' | 'past_due' | 'canceled' | 'paused' | string;
+  credits_available: number;
+  cycle_credits_total: number;
+  cycle_credits_remaining: number;
+  topup_credits: number;
+  cycle_ends_at: string | null;
+  suspended: boolean;
+  prices: CreditPrice[];
+}
+
+/** Clave de precio del render según modelo y resolución (igual que el backend). */
+export const imageCreditAction = (model: RenderModel, size: RenderSize): string =>
+  `image_${model}_${size.toLowerCase()}`;
