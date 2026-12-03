@@ -1,11 +1,63 @@
-# Blueprint del entorno de PRUEBA (staging) en Render.
-# Crea dos servicios desde la rama develop:
-#   - phormarender-test      -> Static Site (frontend Vite)  en test.phormarender.com
-#   - phormarender-api-test  -> Web Service (backend Express) en phormarender-api-test.onrender.com
-# Los servicios de produccion no se tocan: este blueprint solo gestiona los de abajo.
+# Blueprint de Render: define TODOS los servicios de Render de este repo, para
+# poder reconstruirlos desde cero si se pierde la cuenta.
+#
+#   PRODUCCION
+#     - renderizador            -> Web Service (backend Express)   rama main
+#     El frontend de produccion NO esta aqui: vive en Vercel, en
+#     www.phormarender.com (ver vercel.json). Si alguna vez se migra a Render,
+#     se agrega aqui como static site igual que el de prueba.
+#
+#   PRUEBA (staging)
+#     - phormarender-test       -> Static Site (frontend Vite)      rama develop
+#     - phormarender-api-test   -> Web Service (backend Express)    rama develop
+#
+# Render toma este archivo de la raiz del repo. Cada servicio declara su propia
+# rama, asi que un push a develop NO toca produccion.
+#
+# Lo que este archivo NO puede guardar: los valores marcados `sync: false`.
+# Son secretos y se capturan a mano en el panel la primera vez. La lista de
+# cuales son si queda aqui, que es la parte que se olvida.
 
 services:
-  # ---------------------------------------------------------------- frontend
+  # ======================================================== PRODUCCION (main)
+  - type: web
+    runtime: node
+    name: renderizador
+    # El plan free apaga el servicio tras 15 min sin trafico y el siguiente
+    # request tarda ~50s en despertar. Para algo que se cobra, eso se traduce
+    # en que el primer usuario del dia cree que la plataforma esta caida.
+    plan: starter
+    region: oregon
+    branch: main
+    autoDeploy: true
+    rootDir: backend
+    # --include=dev porque "npm start" usa tsx, que es devDependency.
+    buildCommand: npm install --include=dev
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      # Origenes del frontend permitidos por CORS. Lista separada por comas.
+      # www y el apex son origenes DISTINTOS para el navegador: van los dos.
+      - key: FRONTEND_ORIGIN
+        value: https://www.phormarender.com,https://phormarender.com
+      # Supabase de PRODUCCION.
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_PUBLISHABLE_KEY
+        sync: false
+      # Llave secreta (Project Settings > API Keys > secret). Ignora RLS:
+      # solo la usan los endpoints de administracion para activar planes.
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: REPLICATE_API_TOKEN
+        sync: false
+      # PORT no se declara: Render lo inyecta y backend/src/index.ts lo lee.
+
+  # ========================================================= PRUEBA (develop)
   - type: web
     runtime: static
     name: phormarender-test
@@ -15,7 +67,9 @@ services:
     staticPublishPath: ./dist
     domains:
       - test.phormarender.com
-    # SPA: cualquier ruta cae en index.html (equivalente al rewrite de vercel.json)
+    # SPA: cualquier ruta cae en index.html (equivalente al rewrite de
+    # vercel.json). Necesario tambien para /auth/callback, el aterrizaje de
+    # Google y de los correos de Supabase.
     routes:
       - type: rewrite
         source: /*
@@ -37,22 +91,21 @@ services:
       - key: VITE_API_BASE_URL
         value: https://phormarender-api-test.onrender.com
 
-  # ----------------------------------------------------------------- backend
   - type: web
     runtime: node
     name: phormarender-api-test
     plan: free
+    region: oregon
     branch: develop
     autoDeploy: true
     rootDir: backend
-    # --include=dev porque "npm start" usa tsx, que es devDependency.
     buildCommand: npm install --include=dev
     startCommand: npm start
     healthCheckPath: /health
     envVars:
       - key: NODE_VERSION
         value: "22"
-      # Lista separada por comas, SIN espacios (index.ts hace split(',') sin trim).
+      # Lista separada por comas, sin espacios.
       # Incluye la URL temporal .onrender.com para poder probar antes del DNS.
       - key: FRONTEND_ORIGIN
         value: https://test.phormarender.com,https://phormarender-test.onrender.com
@@ -61,10 +114,10 @@ services:
         sync: false
       - key: SUPABASE_PUBLISHABLE_KEY
         sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
       # Claves de proveedores de IA (puedes reusar las de produccion o usar otras).
       - key: GEMINI_API_KEY
         sync: false
       - key: REPLICATE_API_TOKEN
-        sync: false
-      - key: SUPABASE_SERVICE_ROLE_KEY
         sync: false
