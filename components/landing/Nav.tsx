@@ -24,7 +24,7 @@ const Nav: React.FC = () => {
             scrolled ? 'shadow-[0_8px_30px_rgba(26,23,21,0.08)]' : ''
           }`}
         >
-          <Logo className="h-9 w-9" />
+          <Logo className="h-8 w-auto" />
           <span className="hidden text-[11px] leading-tight text-ink-mute sm:block">
             {brand.name}{brand.nameAccent}
             <br />

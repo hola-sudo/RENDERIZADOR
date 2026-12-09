@@ -30,7 +30,7 @@ const Footer: React.FC = () => (
         <div className="grid gap-10 sm:grid-cols-[1.4fr_1fr_1fr]">
           <div>
             <div className="flex items-center gap-3">
-              <Logo className="h-11 w-11" />
+              <Logo className="h-9 w-auto" />
               <span className="font-display text-lg font-bold tracking-tight text-ink">
                 {brand.name}
                 <span className="font-normal text-ink-mute">{brand.nameAccent}</span>
