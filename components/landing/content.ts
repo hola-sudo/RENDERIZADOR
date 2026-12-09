@@ -7,9 +7,16 @@
 export const brand = {
   name: 'PHORMA',
   nameAccent: 'RENDER',
+  // Respaldo de texto: solo se ve si el archivo del logo no carga.
   monogram: 'PR',
   tagline: 'Renders con IA para arquitectura',
-  email: 'hola@studioai.mx',
+  email: 'info@phormarender.com',
+  // Archivos en public/. Si algún día hay versión SVG, se cambia aquí y queda
+  // actualizado en toda la app (lo usa components/Logo.tsx).
+  logo: {
+    mark: '/logo-mark.png', // isotipo solo, para las barras
+    full: '/logo.png',      // lockup completo con el texto
+  },
 };
 
 export const nav = [

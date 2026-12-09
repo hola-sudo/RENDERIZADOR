@@ -35,6 +35,14 @@ services:
     buildCommand: npm install --include=dev
     startCommand: npm start
     healthCheckPath: /health
+    # Dominio propio para el API. Vale la pena: sin esto la direccion del
+    # backend depende del nombre que Render tenga libre, y si cambia hay que
+    # recompilar el frontend en Vercel. Con un dominio propio, mover el
+    # servicio es un cambio de DNS y el frontend no se entera.
+    # Agrega primero el CNAME api.phormarender.com -> <host>.onrender.com y
+    # luego descomenta:
+    # domains:
+    #   - api.phormarender.com
     envVars:
       - key: NODE_VERSION
         value: "22"
@@ -88,8 +96,15 @@ services:
         sync: false
       - key: VITE_SUPABASE_PUBLISHABLE_KEY
         sync: false
+      # El host lo resuelve Render desde el otro servicio de este blueprint.
+      # Si al crearlo le pone un sufijo al subdominio (porque el nombre ya
+      # estaba tomado), esta variable lo sigue sola. services/supabaseClient.ts
+      # le agrega el https:// que fromService no incluye.
       - key: VITE_API_BASE_URL
-        value: https://phormarender-api-test.onrender.com
+        fromService:
+          type: web
+          name: phormarender-api-test
+          property: host
 
   - type: web
     runtime: node

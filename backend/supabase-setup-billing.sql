@@ -300,9 +300,16 @@ alter table public.credit_ledger enable row level security;
 alter table public.payments      enable row level security;
 
 -- Catálogos: públicos (la landing muestra precios sin sesión).
+-- Además de los planes a la venta, cada usuario puede leer EL SUYO aunque ya
+-- no se venda: sin esta segunda condición, a quien quedó en un plan retirado
+-- (o en uno interno) la app le mostraría "Plan —", porque el embed de
+-- profiles -> plans no devolvería nada.
 drop policy if exists "plans_public_read" on public.plans;
 create policy "plans_public_read" on public.plans
-  for select using (active);
+  for select using (
+    active
+    or id = (select plan_id from public.profiles where id = auth.uid())
+  );
 
 drop policy if exists "credit_prices_public_read" on public.credit_prices;
 create policy "credit_prices_public_read" on public.credit_prices

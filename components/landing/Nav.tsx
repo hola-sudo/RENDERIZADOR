@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { brand, nav } from './content';
+import Logo from '../Logo';
 
 const Nav: React.FC = () => {
   const [open, setOpen] = useState(false);
@@ -23,9 +24,7 @@ const Nav: React.FC = () => {
             scrolled ? 'shadow-[0_8px_30px_rgba(26,23,21,0.08)]' : ''
           }`}
         >
-          <span className="font-display text-xl font-extrabold leading-none tracking-tight text-ink">
-            {brand.monogram}
-          </span>
+          <Logo className="h-9 w-9" />
           <span className="hidden text-[11px] leading-tight text-ink-mute sm:block">
             {brand.name}{brand.nameAccent}
             <br />

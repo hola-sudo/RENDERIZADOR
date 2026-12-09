@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Link, Navigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../AuthContext';
 import { brand } from '../components/landing/content';
+import Logo from '../components/Logo';
 import { alertError, alertInfo, btnPrimary, heading, label as labelClass, subheading, input as inputClass } from '../components/ui';
 
 /**
@@ -68,9 +69,7 @@ const AuthCallback: React.FC = () => {
       <div className="min-h-[calc(100vh-1.5rem)] rounded-6xl bg-bone px-5 py-10 sm:px-10">
         <div className="mx-auto w-full max-w-[1180px]">
           <Link to="/" className="flex items-center gap-3">
-            <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-ink font-display text-sm font-extrabold text-bone">
-              {brand.monogram}
-            </span>
+            <Logo className="h-11 w-11" />
             <span className="font-display text-lg font-bold tracking-tight text-ink">
               {brand.name}
               <span className="font-normal text-ink-mute">{brand.nameAccent}</span>

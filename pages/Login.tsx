@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Link, Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../AuthContext';
 import { brand } from '../components/landing/content';
+import Logo from '../components/Logo';
 
 type Mode = 'signin' | 'signup' | 'recover';
 
@@ -106,9 +107,7 @@ const Login: React.FC = () => {
       <div className="min-h-[calc(100vh-1.5rem)] rounded-6xl bg-bone px-5 py-10 sm:px-10">
         <div className="mx-auto flex w-full max-w-[1180px] items-center justify-between">
           <Link to="/" className="flex items-center gap-3">
-            <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-ink font-display text-sm font-extrabold text-bone">
-              {brand.monogram}
-            </span>
+            <Logo className="h-11 w-11" />
             <span className="font-display text-lg font-bold tracking-tight text-ink">
               {brand.name}
               <span className="font-normal text-ink-mute">{brand.nameAccent}</span>

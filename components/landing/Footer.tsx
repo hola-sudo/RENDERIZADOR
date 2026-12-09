@@ -2,6 +2,7 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowButton, Container, PillButton, SectionTitle } from './primitives';
 import { brand, finalCta, footer } from './content';
+import Logo from '../Logo';
 
 const Footer: React.FC = () => (
   <footer className="pb-6 pt-24 sm:pt-32">
@@ -29,9 +30,7 @@ const Footer: React.FC = () => (
         <div className="grid gap-10 sm:grid-cols-[1.4fr_1fr_1fr]">
           <div>
             <div className="flex items-center gap-3">
-              <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-ink font-display text-sm font-extrabold text-bone">
-                {brand.monogram}
-              </span>
+              <Logo className="h-11 w-11" />
               <span className="font-display text-lg font-bold tracking-tight text-ink">
                 {brand.name}
                 <span className="font-normal text-ink-mute">{brand.nameAccent}</span>

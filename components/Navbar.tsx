@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../AuthContext';
 import { brand } from './landing/content';
+import Logo from './Logo';
 import { creditPill } from './ui';
 
 const navLinks = [
@@ -46,9 +47,7 @@ const Navbar: React.FC = () => {
     <nav className="w-full border-b border-line bg-bone px-5 py-3.5 sm:px-8">
       <div className="mx-auto flex max-w-[1180px] items-center justify-between gap-4">
         <Link to="/app" className="flex items-center gap-3">
-          <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-ink font-display text-[13px] font-extrabold text-bone">
-            {brand.monogram}
-          </span>
+          <Logo className="h-10 w-10" />
           <span className="font-display text-base font-bold tracking-tight text-ink">
             {brand.name}
             <span className="font-normal text-ink-mute">{brand.nameAccent}</span>
