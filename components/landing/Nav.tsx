@@ -25,10 +25,9 @@ const Nav: React.FC = () => {
           }`}
         >
           <Logo className="h-8 w-auto" />
-          <span className="hidden text-[11px] leading-tight text-ink-mute sm:block">
-            {brand.name}{brand.nameAccent}
-            <br />
-            {brand.tagline}
+          <span className="hidden font-display text-base font-bold tracking-tight text-ink sm:block">
+            {brand.name}
+            <span className="font-normal text-ink-mute">{brand.nameAccent}</span>
           </span>
         </Link>
 

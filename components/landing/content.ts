@@ -27,7 +27,9 @@ export const nav = [
 ];
 
 export const hero = {
-  eyebrow: 'Renderizado fotorrealista en segundos',
+  // El tagline de la marca vive en `brand` y se muestra aquí, en la píldora
+  // con el punto: es el primer texto que se lee al entrar.
+  eyebrow: brand.tagline,
   titleTop: 'Transforma tu modelo 3D',
   titleBottom: 'en renders y recorridos virtuales',
   description:
